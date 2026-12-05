@@ -153,14 +153,9 @@ class SlideRemoteHandler(http.server.BaseHTTPRequestHandler):
   .header { text-align: center; font-size: 14px; color: #888; margin-bottom: 12px; }
   .grid {
     display: grid;
-    grid-template-rows: 2fr 1fr;
+    grid-template-rows: 1fr 1fr auto;
     grid-gap: 16px;
     flex: 1;
-  }
-  .row-bottom {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-gap: 16px;
   }
   button {
     border: none;
@@ -176,24 +171,57 @@ class SlideRemoteHandler(http.server.BaseHTTPRequestHandler):
     filter: brightness(0.8);
   }
   .btn-next { background: #007aff; color: white; font-size: 36px; }
-  .btn-prev { background: #333336; color: white; }
-  .btn-blank { background: #222; color: #aaa; font-size: 18px; }
+  .btn-prev { background: #333336; color: white; font-size: 30px; }
+  .btn-blank { background: #222; color: #aaa; font-size: 15px; padding: 10px 0; border-radius: 12px; }
 </style>
 </head>
 <body>
 <div class="header">Mac Slide Remote Connected</div>
+<div class="header" id="wlstatus"></div>
 <div class="grid">
   <button class="btn-next" onclick="act('/next')">NEXT &#9654;</button>
-  <div class="row-bottom">
-    <button class="btn-prev" onclick="act('/prev')">&#9664; PREV</button>
-    <button class="btn-blank" onclick="act('/blank')">BLACK SCREEN</button>
-  </div>
+  <button class="btn-prev" onclick="act('/prev')">&#9664; PREV</button>
+  <button class="btn-blank" onclick="act('/blank')">BLACK SCREEN</button>
 </div>
 <script>
 function act(ep) {
+  keepAwake();
   if (window.navigator && window.navigator.vibrate) navigator.vibrate(30);
   fetch(ep).catch(e => console.log(e));
 }
+let wakeLock = null;
+let wlRequesting = false;
+async function keepAwake() {
+  if (wlRequesting) return;
+  if (wakeLock && !wakeLock.released) return;
+  if (!("wakeLock" in navigator)) {
+    document.getElementById("wlstatus").textContent = "Wake lock not supported in this browser";
+    return;
+  }
+  wlRequesting = true;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    document.getElementById("wlstatus").textContent = "Screen staying awake";
+    wakeLock.addEventListener("release", () => {
+      wakeLock = null;
+      if (document.visibilityState === "visible") keepAwake();
+    });
+  } catch (e) {
+    console.log(e);
+    document.getElementById("wlstatus").textContent = "Screen may dim — tap NEXT or PREV once";
+  } finally {
+    wlRequesting = false;
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") keepAwake();
+});
+window.addEventListener("focus", keepAwake);
+window.addEventListener("pageshow", keepAwake);
+setInterval(() => {
+  if (document.visibilityState === "visible") keepAwake();
+}, 10000);
+keepAwake();
 </script>
 </body>
 </html>"""
